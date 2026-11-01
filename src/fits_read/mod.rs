@@ -6,7 +6,11 @@
 
 pub(crate) mod error;
 pub use error::FitsError;
-use fitsio::{hdu::*, FitsFile};
+use fitsio::{
+    hdu::*,
+    tables::{ConcreteColumnDescription, ReadsCol},
+    FitsFile,
+};
 use log::error;
 use log::trace;
 use std::ffi::*;
@@ -797,72 +801,33 @@ pub fn read_optional_cell_string_value(
 ///
 pub fn read_cell_array_u32(
     fits_fptr: &mut FitsFile,
-    fits_table_hdu: &fitsio::hdu::FitsHdu,
+    fits_table_hdu: &FitsHdu,
     col_name: &str,
     row: usize,
     n_elem: usize,
 ) -> Result<Vec<u32>, FitsError> {
-    // Get column number
-    let col_num: i32 = get_table_col_index(fits_fptr, fits_table_hdu, col_name)?;
+    read_cell_array_i32_as_u32(
+        fits_fptr,
+        fits_table_hdu,
+        col_name,
+        row,
+        n_elem,
+        "read_cell_array_u32",
+    )
+}
 
-    unsafe {
-        // With the column name, get the column number.
-        let mut status = 0;
-
-        // Now get the specified row from that column.
-        // cfitsio is stupid. The data we want fits in i16, but we're forced to
-        // unpack it into i32. Demote the data at the end.
-        let mut array: Vec<u32> = vec![0; n_elem];
-        array.shrink_to_fit();
-        let array_ptr = array.as_mut_ptr();
-        fitsio_sys::ffgcv(
-            fits_fptr.as_raw(),
-            31,
-            col_num,
-            row as i64 + 1,
-            1,
-            n_elem as i64,
-            std::ptr::null_mut(),
-            array_ptr as *mut core::ffi::c_void,
-            &mut 0,
-            &mut status,
-        );
-
-        // Check the status.
-        match status {
-            0 => {
-                // Re-assemble the raw array into a Rust Vector.
-                let v = std::slice::from_raw_parts(array_ptr, n_elem);
-
-                trace!(
-                    "read_cell_array_u32() filename: '{}' hdu: {} col_name: '{}' row '{}'",
-                    fits_fptr.file_path().display(),
-                    fits_table_hdu.number,
-                    col_name,
-                    row
-                );
-
-                Ok(v.iter().map(|v| *v as _).collect())
-            }
-            _ => {
-                error!(
-                    "ERROR {} read_cell_array_u32() filename: '{}' hdu: {} col_name: '{}' row '{}'",
-                    status,
-                    fits_fptr.file_path().display(),
-                    fits_table_hdu.number,
-                    col_name,
-                    row
-                );
-
-                Err(FitsError::CellArray {
-                    fits_filename: fits_fptr.file_path().to_path_buf(),
-                    hdu_num: fits_table_hdu.number + 1,
-                    row_num: row,
-                    col_name: col_name.to_string(),
-                })
-            }
-        }
-    }
+/// The values are read as `i32` (cfitsio's `TINT`) and reinterpreted as
+/// `u32`, as reading them with `ffgcv` into a `u32` buffer did.
+fn read_cell_array_i32_as_u32(
+    fits_fptr: &mut FitsFile,
+    fits_table_hdu: &FitsHdu,
+    col_name: &str,
+    row: usize,
+    n_elem: usize,
+    caller: &str,
+) -> Result<Vec<u32>, FitsError> {
+    read_cell_array::<i32>(fits_fptr, fits_table_hdu, col_name, row, n_elem, caller)
+        .map(|values| values.into_iter().map(|v| v as u32).collect())
 }
 
 /// Given a FITS file pointer, and a HDU pointer, read an optional u32 vector value from table in row/col.
@@ -886,71 +851,20 @@ pub fn read_cell_array_u32(
 ///
 pub fn read_optional_cell_array_u32(
     fits_fptr: &mut FitsFile,
-    fits_table_hdu: &fitsio::hdu::FitsHdu,
+    fits_table_hdu: &FitsHdu,
     col_name: &str,
     row: usize,
     n_elem: usize,
 ) -> Result<Option<Vec<u32>>, FitsError> {
-    // Get column number
-    let col_num: i32 = get_table_col_index(fits_fptr, fits_table_hdu, col_name)?;
-
-    unsafe {
-        let mut status = 0;
-
-        // Now get the specified row from that column.
-        // cfitsio is stupid. The data we want fits in i16, but we're forced to
-        // unpack it into i32. Demote the data at the end.
-        let mut array: Vec<u32> = vec![0; n_elem];
-        array.shrink_to_fit();
-        let array_ptr = array.as_mut_ptr();
-        fitsio_sys::ffgcv(
-            fits_fptr.as_raw(),
-            31,
-            col_num,
-            row as i64 + 1,
-            1,
-            n_elem as i64,
-            std::ptr::null_mut(),
-            array_ptr as *mut core::ffi::c_void,
-            &mut 0,
-            &mut status,
-        );
-
-        // Check the status.
-        match status {
-            0 => {
-                // Re-assemble the raw array into a Rust Vector.
-                let v = std::slice::from_raw_parts(array_ptr, n_elem);
-
-                trace!(
-                    "read_optional_cell_array_u32() filename: '{}' hdu: {} col_name: '{}' row '{}'",
-                    fits_fptr.file_path().display(),
-                    fits_table_hdu.number,
-                    col_name,
-                    row
-                );
-
-                Ok(Some(v.iter().map(|v| *v as _).collect()))
-            }
-            _ => {
-                error!(
-                    "ERROR {} read_optional_cell_array_u32() filename: '{}' hdu: {} col_name: '{}' row '{}'",
-                    status,
-                    fits_fptr.file_path().display(),
-                    fits_table_hdu.number,
-                    col_name,
-                    row
-                );
-
-                Err(FitsError::CellArray {
-                    fits_filename: fits_fptr.file_path().to_path_buf(),
-                    hdu_num: fits_table_hdu.number + 1,
-                    row_num: row,
-                    col_name: col_name.to_string(),
-                })
-            }
-        }
-    }
+    read_cell_array_i32_as_u32(
+        fits_fptr,
+        fits_table_hdu,
+        col_name,
+        row,
+        n_elem,
+        "read_optional_cell_array_u32",
+    )
+    .map(Some)
 }
 
 /// Given a FITS file pointer, and a HDU pointer, read an f32 vector value from table in row/col.
@@ -977,74 +891,19 @@ pub fn read_optional_cell_array_u32(
 /// generally!
 pub fn read_cell_array_f32(
     fits_fptr: &mut FitsFile,
-    fits_table_hdu: &fitsio::hdu::FitsHdu,
+    fits_table_hdu: &FitsHdu,
     col_name: &str,
     row: usize,
     n_elem: usize,
 ) -> Result<Vec<f32>, FitsError> {
-    // Get column number
-    let col_num: i32 = get_table_col_index(fits_fptr, fits_table_hdu, col_name)?;
-
-    unsafe {
-        // With the column name, get the column number.
-        let mut status = 0;
-
-        // Now get the specified row from that column.
-        let mut array: Vec<f32> = vec![0.0; n_elem];
-        array.shrink_to_fit();
-
-        let array_ptr = array.as_mut_ptr();
-
-        // FITSIO can return NaNs (amongst other things)
-        //let mut null_replace_value: f32 = f32::MAX;
-        //let nullval_ptr: *mut c_void = &mut null_replace_value as *mut f32 as *mut c_void;
-
-        fitsio_sys::ffgcv(
-            fits_fptr.as_raw(),
-            42,
-            col_num,
-            row as i64 + 1,
-            1,
-            n_elem as i64,
-            std::ptr::null_mut(),
-            array_ptr as *mut core::ffi::c_void,
-            &mut 0,
-            &mut status,
-        );
-
-        // Check the status.
-        match status {
-            0 => {
-                trace!(
-                    "read_cell_array_f32() filename: '{}' hdu: {} col_name: '{}' row '{}'",
-                    fits_fptr.file_path().display(),
-                    fits_table_hdu.number,
-                    col_name,
-                    row
-                );
-
-                // Re-assemble the raw array into a Rust Vector.
-                Ok(std::slice::from_raw_parts(array_ptr, n_elem).to_vec())
-            }
-            _ => {
-                error!(
-                    "ERROR {} read_cell_array_f32() filename: '{}' hdu: {} col_name: '{}' row '{}'",
-                    status,
-                    fits_fptr.file_path().display(),
-                    fits_table_hdu.number,
-                    col_name,
-                    row
-                );
-
-                Err(FitsError::CellArray {
-                    fits_filename: fits_fptr.file_path().to_path_buf(),
-                    hdu_num: fits_table_hdu.number + 1,
-                    row_num: row,
-                    col_name: col_name.to_string(),
-                })
-            }
-        }
-    }
+    read_cell_array(
+        fits_fptr,
+        fits_table_hdu,
+        col_name,
+        row,
+        n_elem,
+        "read_cell_array_f32",
+    )
 }
 
 /// Given a FITS file pointer, and a HDU pointer, read a f64 vector value from table in row/col.
@@ -1068,71 +927,67 @@ pub fn read_cell_array_f32(
 ///
 pub fn read_cell_array_f64(
     fits_fptr: &mut FitsFile,
-    fits_table_hdu: &fitsio::hdu::FitsHdu,
+    fits_table_hdu: &FitsHdu,
     col_name: &str,
     row: usize,
     n_elem: usize,
 ) -> Result<Vec<f64>, FitsError> {
-    // Get column number
-    let col_num: i32 = get_table_col_index(fits_fptr, fits_table_hdu, col_name)?;
+    read_cell_array(
+        fits_fptr,
+        fits_table_hdu,
+        col_name,
+        row,
+        n_elem,
+        "read_cell_array_f64",
+    )
+}
 
-    unsafe {
-        let mut status: i32 = 0;
+/// Read `n_elem` values of column `col_name` from row `row` on, as cfitsio's
+/// `ffgcv` reads them: a read longer than a row runs on into the next rows.
+fn read_cell_array<T: ReadsCol>(
+    fits_fptr: &mut FitsFile,
+    fits_table_hdu: &FitsHdu,
+    col_name: &str,
+    row: usize,
+    n_elem: usize,
+    caller: &str,
+) -> Result<Vec<T>, FitsError> {
+    let (_, col_desc) = find_table_col(fits_fptr, fits_table_hdu, col_name)?;
+    let num_rows = n_elem.div_ceil(col_desc.data_type.repeat.max(1)).max(1);
 
-        // Now get the specified row from that column.
-        let mut array: Vec<f64> = vec![0.0; n_elem];
-        array.shrink_to_fit();
+    match fits_table_hdu.read_col_range::<T>(fits_fptr, &col_desc.name, &(row..row + num_rows)) {
+        Ok(mut values) if values.len() >= n_elem => {
+            values.truncate(n_elem);
+            trace!(
+                "{}() filename: '{}' hdu: {} col_name: '{}' row '{}'",
+                caller,
+                fits_fptr.file_path().display(),
+                fits_table_hdu.number,
+                col_name,
+                row
+            );
+            Ok(values)
+        }
+        result => {
+            error!(
+                "ERROR {} {}() filename: '{}' hdu: {} col_name: '{}' row '{}'",
+                match result {
+                    Ok(values) => format!("only {} values", values.len()),
+                    Err(e) => e.to_string(),
+                },
+                caller,
+                fits_fptr.file_path().display(),
+                fits_table_hdu.number,
+                col_name,
+                row
+            );
 
-        let array_ptr = array.as_mut_ptr();
-
-        // FITSIO can return NaNs (amongst other things)
-        //let mut null_replace_value: f32 = f32::MAX;
-        //let nullval_ptr: *mut c_void = &mut null_replace_value as *mut f32 as *mut c_void;
-
-        fitsio_sys::ffgcv(
-            fits_fptr.as_raw(),
-            82,
-            col_num,
-            row as i64 + 1,
-            1,
-            n_elem as i64,
-            std::ptr::null_mut(),
-            array_ptr as *mut core::ffi::c_void,
-            &mut 0,
-            &mut status,
-        );
-
-        // Check the status.
-        match status {
-            0 => {
-                trace!(
-                    "read_cell_array_f64() filename: '{}' hdu: {} col_name: '{}' row '{}'",
-                    fits_fptr.file_path().display(),
-                    fits_table_hdu.number,
-                    col_name,
-                    row
-                );
-
-                // Re-assemble the raw array into a Rust Vector.
-                Ok(std::slice::from_raw_parts(array_ptr, n_elem).to_vec())
-            }
-            _ => {
-                error!(
-                    "ERROR {} read_cell_array_f64() filename: '{}' hdu: {} col_name: '{}' row '{}'",
-                    status,
-                    fits_fptr.file_path().display(),
-                    fits_table_hdu.number,
-                    col_name,
-                    row
-                );
-
-                Err(FitsError::CellArray {
-                    fits_filename: fits_fptr.file_path().to_path_buf(),
-                    hdu_num: fits_table_hdu.number + 1,
-                    row_num: row,
-                    col_name: col_name.to_string(),
-                })
-            }
+            Err(FitsError::CellArray {
+                fits_filename: fits_fptr.file_path().to_path_buf(),
+                hdu_num: fits_table_hdu.number + 1,
+                row_num: row,
+                col_name: col_name.to_string(),
+            })
         }
     }
 }
@@ -1209,65 +1064,39 @@ pub fn read_cell_value<T: fitsio::tables::ReadsCol>(
 ///
 pub fn read_cell_string(
     fits_fptr: &mut FitsFile,
-    fits_table_hdu: &fitsio::hdu::FitsHdu,
+    fits_table_hdu: &FitsHdu,
     col_name: &str,
     row: usize,
 ) -> Result<String, FitsError> {
-    // Get column number
-    let col_num: i32 = get_table_col_index(fits_fptr, fits_table_hdu, col_name)?;
+    let (_, col_desc) = find_table_col(fits_fptr, fits_table_hdu, col_name)?;
 
-    unsafe {
-        let mut status: i32 = 0;
+    match fits_table_hdu.read_cell_value::<String>(fits_fptr, &col_desc.name, row) {
+        Ok(value) => {
+            trace!(
+                "read_cell_string() filename: '{}' hdu: {} col_name: '{}' row '{}'",
+                fits_fptr.file_path().display(),
+                fits_table_hdu.number,
+                col_name,
+                row
+            );
+            Ok(value)
+        }
+        Err(e) => {
+            error!(
+                "ERROR {} read_cell_string() filename: '{}' hdu: {} col_name: '{}' row '{}'",
+                e,
+                fits_fptr.file_path().display(),
+                fits_table_hdu.number,
+                col_name,
+                row
+            );
 
-        // Prepare buffer for string
-        const FLEN_VALUE: usize = 255;
-        let mut buffer: Vec<c_char> = vec![0u8 as c_char; FLEN_VALUE];
-        let mut str_ptrs: Vec<*mut c_char> = vec![buffer.as_mut_ptr() as *mut c_char];
-
-        fitsio_sys::fits_read_col_str(
-            fits_fptr.as_raw(),
-            col_num,
-            row as i64 + 1,
-            1,
-            1,
-            ptr::null_mut(),
-            str_ptrs.as_mut_ptr(),
-            ptr::null_mut(),
-            &mut status,
-        );
-
-        // Check the status.
-        match status {
-            0 => {
-                trace!(
-                    "read_cell_string() filename: '{}' hdu: {} col_name: '{}' row '{}'",
-                    fits_fptr.file_path().display(),
-                    fits_table_hdu.number,
-                    col_name,
-                    row
-                );
-
-                // Convert C string to Rust String
-                let c_str = CStr::from_ptr(str_ptrs[0]);
-                Ok(c_str.to_string_lossy().into_owned())
-            }
-            _ => {
-                error!(
-                    "ERROR {} read_cell_string() filename: '{}' hdu: {} col_name: '{}' row '{}'",
-                    status,
-                    fits_fptr.file_path().display(),
-                    fits_table_hdu.number,
-                    col_name,
-                    row
-                );
-
-                Err(FitsError::ReadCellString {
-                    fits_filename: fits_fptr.file_path().to_path_buf(),
-                    hdu_num: fits_table_hdu.number + 1,
-                    row_num: row,
-                    col_name: col_name.to_string(),
-                })
-            }
+            Err(FitsError::ReadCellString {
+                fits_filename: fits_fptr.file_path().to_path_buf(),
+                hdu_num: fits_table_hdu.number + 1,
+                row_num: row,
+                col_name: col_name.to_string(),
+            })
         }
     }
 }
@@ -1289,29 +1118,39 @@ pub fn read_cell_string(
 ///
 pub fn get_table_col_index(
     fits_fptr: &mut FitsFile,
-    fits_table_hdu: &fitsio::hdu::FitsHdu,
+    fits_table_hdu: &FitsHdu,
     col_name: &str,
 ) -> Result<i32, FitsError> {
-    unsafe {
-        // With the column name, get the column number.
-        let mut status = 0;
-        let mut col_num = -1;
-        let keyword = std::ffi::CString::new(col_name).unwrap().into_raw();
-        fitsio_sys::ffgcno(fits_fptr.as_raw(), 0, keyword, &mut col_num, &mut status);
+    find_table_col(fits_fptr, fits_table_hdu, col_name).map(|(col_num, _)| col_num)
+}
 
-        drop(std::ffi::CString::from_raw(keyword));
-
-        // Check the status.
-        if status != 0 {
-            return Err(FitsError::TableColNotFound {
-                fits_filename: fits_fptr.file_path().to_path_buf(),
-                hdu_num: fits_table_hdu.number,
-                col_name: col_name.to_string(),
-            });
+/// Find a table column by name, ignoring case as cfitsio's `ffgcno` does
+/// (`CASEINSEN`), returning its 1-based number and its description. A name
+/// that matches no column, or more than one, is `TableColNotFound`.
+fn find_table_col<'a>(
+    fits_fptr: &FitsFile,
+    fits_table_hdu: &'a FitsHdu,
+    col_name: &str,
+) -> Result<(i32, &'a ConcreteColumnDescription), FitsError> {
+    if let HduInfo::TableInfo {
+        column_descriptions,
+        ..
+    } = &fits_table_hdu.info
+    {
+        let mut matches = column_descriptions
+            .iter()
+            .enumerate()
+            .filter(|(_, desc)| desc.name.eq_ignore_ascii_case(col_name));
+        if let (Some((index, desc)), None) = (matches.next(), matches.next()) {
+            return Ok((index as i32 + 1, desc));
         }
-
-        Ok(col_num)
     }
+
+    Err(FitsError::TableColNotFound {
+        fits_filename: fits_fptr.file_path().to_path_buf(),
+        hdu_num: fits_table_hdu.number,
+        col_name: col_name.to_string(),
+    })
 }
 
 /// Given a FITS file pointer, a HDU that belongs to it, and a keyword that may
