@@ -7,9 +7,9 @@
 use crate::gpubox_files::GpuboxTimeMap;
 use crate::voltage_files::VoltageFileTimeMap;
 pub mod error;
+use crate::fitsio::{hdu::FitsHdu, FitsFile};
 use crate::*;
 use error::CoarseChannelError;
-use fitsio::{hdu::FitsHdu, FitsFile};
 use std::fmt;
 
 #[cfg(any(feature = "python", feature = "python-stubgen"))]

@@ -1,8 +1,13 @@
 use criterion::{criterion_group, criterion_main, Criterion, SamplingMode, Throughput};
-use mwalib::{fitsio_sys, CorrelatorContext};
+#[cfg(not(feature = "fitsio-pure"))]
+use mwalib::fitsio_sys;
+use mwalib::CorrelatorContext;
+#[cfg(not(feature = "fitsio-pure"))]
 use std::ffi::CString;
 use std::hint::black_box;
+#[cfg(not(feature = "fitsio-pure"))]
 use std::path::{Path, PathBuf};
+#[cfg(not(feature = "fitsio-pure"))]
 use std::ptr;
 
 fn setup_test_files_1101503312() -> (String, Vec<String>) {
@@ -124,19 +129,26 @@ const MWAX_TIMESTEP: usize = 0;
 const MWAX_COARSE_CHAN: usize = 10;
 
 /// The legacy test metafits and gpubox file. The gpubox file is Rice tile compressed; some real legacy gpubox files
-/// are, the others are not, so there are groups for both.
+/// are, the others are not, so there are groups for both. The uncompressed copy is written with cfitsio, so that group
+/// is not built with the "fitsio-pure" feature.
+#[cfg(not(feature = "fitsio-pure"))]
 const LEGACY_METAFITS: &str = "test_files/1101503312_1_timestep/1101503312.metafits";
+#[cfg(not(feature = "fitsio-pure"))]
 const LEGACY_GPUBOX: &str =
     "test_files/1101503312_1_timestep/1101503312_20141201210818_gpubox01_00.fits";
 
 /// The timestep and coarse channel which have data in the legacy test file
+#[cfg(not(feature = "fitsio-pure"))]
 const LEGACY_TIMESTEP: usize = 0;
+#[cfg(not(feature = "fitsio-pure"))]
 const LEGACY_COARSE_CHAN: usize = 0;
 
 /// cfitsio status for "no error"
+#[cfg(not(feature = "fitsio-pure"))]
 const FITSIO_OK: i32 = 0;
 
 /// First HDU number in cfitsio (HDU numbers start at 1)
+#[cfg(not(feature = "fitsio-pure"))]
 const FITSIO_FIRST_HDU: i32 = 1;
 
 /// Panics with a message if a cfitsio call failed.
@@ -147,6 +159,7 @@ const FITSIO_FIRST_HDU: i32 = 1;
 ///
 /// * `what` - What the call did, for the message.
 ///
+#[cfg(not(feature = "fitsio-pure"))]
 fn check_fitsio(status: i32, what: &str) {
     assert_eq!(
         status, FITSIO_OK,
@@ -168,6 +181,7 @@ fn check_fitsio(status: i32, what: &str) {
 ///
 /// * The path of the copy.
 ///
+#[cfg(not(feature = "fitsio-pure"))]
 fn write_uncompressed_copy(source: &str, dest_dir: &Path) -> PathBuf {
     let dest = dest_dir.join(
         Path::new(source)
@@ -346,6 +360,7 @@ fn bench_reads(
 ///
 /// * The context on the uncompressed copy.
 ///
+#[cfg(not(feature = "fitsio-pure"))]
 fn uncompressed_context(
     metafits: &str,
     gpubox: &str,
@@ -380,6 +395,7 @@ fn bench_mwax_reads(c: &mut Criterion) {
 }
 
 /// Legacy reads from an uncompressed copy of the test file
+#[cfg(not(feature = "fitsio-pure"))]
 fn bench_legacy_uncompressed_reads(c: &mut Criterion) {
     let dir = tempfile::tempdir().expect("Error creating a temp dir");
     let context = uncompressed_context(
@@ -399,9 +415,16 @@ fn bench_legacy_uncompressed_reads(c: &mut Criterion) {
     );
 }
 
+#[cfg(not(feature = "fitsio-pure"))]
 criterion_group!(
     name = correlator_context_benches;
     config = Criterion::default().sample_size(10).with_plots();
     targets = bench_gpubox_read_by_baseline, bench_gpubox_read_by_frequency, bench_gpubox_read_by_baseline_into_buffer, bench_gpubox_read_by_frequency_into_buffer, bench_mwax_reads, bench_legacy_uncompressed_reads
+);
+#[cfg(feature = "fitsio-pure")]
+criterion_group!(
+    name = correlator_context_benches;
+    config = Criterion::default().sample_size(10).with_plots();
+    targets = bench_gpubox_read_by_baseline, bench_gpubox_read_by_frequency, bench_gpubox_read_by_baseline_into_buffer, bench_gpubox_read_by_frequency_into_buffer, bench_mwax_reads
 );
 criterion_main!(correlator_context_benches);

@@ -3,7 +3,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 //! The main interface to MWA data.
-use fitsio::FitsFile;
+use crate::fitsio::FitsFile;
 use log::warn;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -1088,7 +1088,7 @@ impl CorrelatorContext {
 
         for raw_path in gpubox_filenames {
             // Open each gpubox file
-            let mut fptr = fitsio::FitsFile::open(raw_path).unwrap();
+            let mut fptr = crate::fitsio::FitsFile::open(raw_path).unwrap();
             // Only check the first visibilities HDU in each gpubox file
             let hdu1 = fits_open_hdu!(&mut fptr, 1).unwrap();
             // Check for SCALEFAC and BSCALE

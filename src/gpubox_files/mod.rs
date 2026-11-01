@@ -11,13 +11,13 @@ use std::collections::HashSet;
 use std::fmt;
 use std::path::Path;
 
-use fitsio::hdu::FitsHdu;
+use crate::fitsio::hdu::FitsHdu;
 use regex::Regex;
 
 use crate::*;
 pub use error::GpuboxError;
 
-use fitsio::FitsFile;
+use crate::fitsio::FitsFile;
 
 #[cfg(any(feature = "python", feature = "python-stubgen"))]
 use pyo3::prelude::*;

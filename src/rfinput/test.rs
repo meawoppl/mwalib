@@ -4,11 +4,11 @@
 
 //! Unit tests for rfinput metadata
 use super::*;
+use crate::fitsio::tables::{ColumnDataType, ColumnDescription};
 use crate::{
     fits_open, fits_open_hdu, test::with_new_temp_fits_file, MWAVersion, MetafitsContext,
     MAX_RECEIVER_CHANNELS,
 };
-use fitsio::tables::{ColumnDataType, ColumnDescription};
 use float_cmp::*;
 
 #[test]
@@ -584,7 +584,7 @@ fn test_read_metafits_tiledata_values_unrecognised_height_code() {
     std::fs::copy(HEIGHT_CODE_METAFITS, &temp_metafits).unwrap();
 
     {
-        let mut fptr = fitsio::FitsFile::edit(&temp_metafits).unwrap();
+        let mut fptr = crate::fitsio::FitsFile::edit(&temp_metafits).unwrap();
         let hdu = fptr.hdu(1).unwrap();
         hdu.write_col_range(&mut fptr, "Height_Code", &[2_i32], &(0..1))
             .unwrap();

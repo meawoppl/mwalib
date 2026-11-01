@@ -5,8 +5,8 @@ use crate::{
 };
 use std::fmt;
 
-use fitsio::hdu::{FitsHdu, HduInfo};
-use fitsio::FitsFile;
+use crate::fitsio::hdu::{FitsHdu, HduInfo};
+use crate::fitsio::FitsFile;
 #[cfg(any(feature = "python", feature = "python-stubgen"))]
 use pyo3::prelude::*;
 #[cfg(feature = "python-stubgen")]

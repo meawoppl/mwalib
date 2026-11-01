@@ -18,7 +18,7 @@ pub enum FitsError {
     /// Error when opening a fits file.
     #[error("{source_file}:{source_line}\nCouldn't open {fits_filename}: {fits_error}")]
     Open {
-        fits_error: fitsio::errors::Error,
+        fits_error: crate::fitsio::errors::Error,
         fits_filename: PathBuf,
         source_file: &'static str,
         source_line: u32,
@@ -56,7 +56,7 @@ pub enum FitsError {
     /// A generic error associated with the fitsio crate.
     #[error("{source_file}:{source_line}\n{fits_filename} HDU {hdu}: {fits_error}")]
     Fitsio {
-        fits_error: fitsio::errors::Error,
+        fits_error: crate::fitsio::errors::Error,
         fits_filename: PathBuf,
         hdu: String,
         source_file: &'static str,

@@ -5,15 +5,17 @@
 //! Helper functions for reading FITS files.
 
 pub(crate) mod error;
-pub use error::FitsError;
-use fitsio::{
+use crate::fitsio::{
     hdu::*,
     tables::{ConcreteColumnDescription, ReadsCol},
     FitsFile,
 };
+pub use error::FitsError;
 use log::error;
 use log::trace;
+#[cfg(not(feature = "fitsio-pure"))]
 use std::ffi::*;
+#[cfg(not(feature = "fitsio-pure"))]
 use std::ptr;
 
 #[cfg(test)]
@@ -352,7 +354,7 @@ pub fn _get_optional_fits_key<T: std::str::FromStr>(
     let unparsed_value: String = match hdu.read_key(fits_fptr, keyword) {
         Ok(key_value) => key_value,
         Err(e) => match &e {
-            fitsio::errors::Error::Fits(fe) => match fe.status {
+            crate::fitsio::errors::Error::Fits(fe) => match fe.status {
                 202 | 204 => return Ok(None),
                 _ => {
                     return Err(FitsError::Fitsio {
@@ -424,7 +426,7 @@ pub fn _get_required_fits_key<T: std::str::FromStr>(
 ///
 /// To only be used internally; use the `fits_get_col!` macro instead.
 #[doc(hidden)]
-pub fn _get_fits_col<T: fitsio::tables::ReadsCol>(
+pub fn _get_fits_col<T: crate::fitsio::tables::ReadsCol>(
     fits_fptr: &mut FitsFile,
     hdu: &FitsHdu,
     keyword: &str,
@@ -476,8 +478,10 @@ pub fn _get_optional_fits_key_long_string(
     source_line: u32,
 ) -> Result<Option<String>, FitsError> {
     // Read the long string.
+    #[cfg(not(feature = "fitsio-pure"))]
     let keyword_ffi = CString::new(keyword)
         .expect("_get_optional_fits_key_long_string: CString::new() failed for keyword");
+    #[cfg(not(feature = "fitsio-pure"))]
     let long_string = unsafe {
         let mut status = 0;
         let mut long_string_ptr = ptr::null_mut();
@@ -506,6 +510,21 @@ pub fn _get_optional_fits_key_long_string(
                     source_line,
                 })
             }
+        }
+    };
+    // read_key_longstr follows CONTINUE cards, as ffgkls does.
+    #[cfg(feature = "fitsio-pure")]
+    let long_string = match hdu.read_key_longstr::<String>(fits_fptr, keyword) {
+        Ok(long_string) => Some(long_string),
+        Err(crate::fitsio::errors::Error::Fits(e)) if e.status == 202 || e.status == 204 => None,
+        Err(_) => {
+            return Err(FitsError::LongString {
+                key: keyword.to_string(),
+                fits_filename: fits_fptr.file_path().to_path_buf(),
+                hdu_num: hdu.number + 1,
+                source_file,
+                source_line,
+            })
         }
     };
 
@@ -581,7 +600,7 @@ pub fn _get_hdu_image_size(
 ///
 /// To only be used internally; use the `get_fits_image!` macro instead.
 #[doc(hidden)]
-pub fn _get_fits_image<T: fitsio::images::ReadImage>(
+pub fn _get_fits_image<T: crate::fitsio::images::ReadImage>(
     fits_fptr: &mut FitsFile,
     hdu: &FitsHdu,
     source_file: &'static str,
@@ -623,6 +642,23 @@ pub fn _get_fits_float_img_into_buf(
     source_file: &'static str,
     source_line: u32,
 ) -> Result<(), FitsError> {
+    #[cfg(feature = "fitsio-pure")]
+    {
+        use crate::fitsio::images::ReadImageIntoBuffer;
+
+        // Like ffgpv: the first `buffer.len()` pixels, BSCALE/BZERO applied.
+        if let Err(e) = f32::read_image_into_buffer(fits_fptr, hdu, buffer) {
+            return Err(FitsError::Fitsio {
+                fits_error: e,
+                fits_filename: fits_fptr.file_path().to_path_buf(),
+                hdu: format!("{}", hdu.number + 1),
+                source_file,
+                source_line,
+            });
+        }
+    }
+
+    #[cfg(not(feature = "fitsio-pure"))]
     unsafe {
         // Get raw ptr and length to user supplied buffer
         let buffer_len = buffer.len() as i64;
@@ -651,7 +687,7 @@ pub fn _get_fits_float_img_into_buf(
         );
 
         // Check fits call status
-        match fitsio::errors::check_status(status) {
+        match crate::fitsio::errors::check_status(status) {
             Ok(_) => {}
             Err(e) => {
                 return Err(FitsError::Fitsio {
@@ -692,9 +728,9 @@ pub fn _get_fits_float_img_into_buf(
 ///
 /// * A Result containing an option containing the value read, or None if not found or an error.
 ///
-pub fn read_optional_cell_value<T: fitsio::tables::ReadsCol>(
+pub fn read_optional_cell_value<T: crate::fitsio::tables::ReadsCol>(
     fits_fptr: &mut FitsFile,
-    fits_tile_table_hdu: &fitsio::hdu::FitsHdu,
+    fits_tile_table_hdu: &crate::fitsio::hdu::FitsHdu,
     col_name: &str,
     row: usize,
 ) -> Result<Option<T>, FitsError> {
@@ -713,7 +749,7 @@ pub fn read_optional_cell_value<T: fitsio::tables::ReadsCol>(
         }
         Err(e) => match e {
             // When the cell is null, return None.
-            fitsio::errors::Error::Null(_) => Ok(None),
+            crate::fitsio::errors::Error::Null(_) => Ok(None),
             // Otherwise, return the error.
             _ => Err(FitsError::ReadCell {
                 fits_filename: fits_fptr.file_path().to_path_buf(),
@@ -745,7 +781,7 @@ pub fn read_optional_cell_value<T: fitsio::tables::ReadsCol>(
 ///
 pub fn read_optional_cell_string_value(
     fits_fptr: &mut FitsFile,
-    fits_tile_table_hdu: &fitsio::hdu::FitsHdu,
+    fits_tile_table_hdu: &crate::fitsio::hdu::FitsHdu,
     col_name: &str,
     row: usize,
 ) -> Result<Option<String>, FitsError> {
@@ -768,7 +804,7 @@ pub fn read_optional_cell_string_value(
         }
         Err(e) => match e {
             // When the cell is null, return None.
-            fitsio::errors::Error::Null(_) => Ok(None),
+            crate::fitsio::errors::Error::Null(_) => Ok(None),
             // Otherwise, return the error.
             _ => Err(FitsError::ReadCell {
                 fits_filename: fits_fptr.file_path().to_path_buf(),
@@ -954,7 +990,6 @@ fn read_cell_array<T: ReadsCol>(
 ) -> Result<Vec<T>, FitsError> {
     let (_, col_desc) = find_table_col(fits_fptr, fits_table_hdu, col_name)?;
     let num_rows = n_elem.div_ceil(col_desc.data_type.repeat.max(1)).max(1);
-
     match fits_table_hdu.read_col_range::<T>(fits_fptr, &col_desc.name, &(row..row + num_rows)) {
         Ok(mut values) if values.len() >= n_elem => {
             values.truncate(n_elem);
@@ -997,9 +1032,16 @@ fn read_cell_array<T: ReadsCol>(
 /// # Returns
 ///
 /// * boolean value indicating if CFITSIO is compiled with the REENTRANT directive.
+///   With the "fitsio-pure" feature this is always true: fitsio-pure files
+///   can be used from any thread.
 ///
 pub fn is_fitsio_reentrant() -> bool {
-    unsafe { fitsio_sys::fits_is_reentrant() == 1 }
+    #[cfg(feature = "fitsio-pure")]
+    return true;
+    #[cfg(not(feature = "fitsio-pure"))]
+    unsafe {
+        fitsio_sys::fits_is_reentrant() == 1
+    }
 }
 
 /// Given a FITS file pointer, and a HDU pointer, read value from table in row/col.
@@ -1019,9 +1061,9 @@ pub fn is_fitsio_reentrant() -> bool {
 ///
 /// * A Result containing the value read, or an error.
 ///
-pub fn read_cell_value<T: fitsio::tables::ReadsCol>(
+pub fn read_cell_value<T: crate::fitsio::tables::ReadsCol>(
     fits_fptr: &mut FitsFile,
-    fits_tile_table_hdu: &fitsio::hdu::FitsHdu,
+    fits_tile_table_hdu: &crate::fitsio::hdu::FitsHdu,
     col_name: &str,
     row: usize,
 ) -> Result<T, FitsError> {

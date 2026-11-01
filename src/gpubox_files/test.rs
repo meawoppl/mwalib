@@ -4,8 +4,8 @@
 
 //! Unit tests for gpubox file metadata
 use super::*;
+use crate::fitsio::images::{ImageDescription, ImageType};
 use crate::test::with_new_temp_fits_file;
-use fitsio::images::{ImageDescription, ImageType};
 use std::time::SystemTime;
 
 /// Helper method will create a gpubox timemap which will be used by some tests in this module

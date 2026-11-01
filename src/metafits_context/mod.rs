@@ -3,7 +3,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 //! The main interface to MWA data.
-use fitsio::hdu::FitsHdu;
+use crate::fitsio::hdu::FitsHdu;
 use jiff::{Timestamp, ToSpan};
 use num_traits::ToPrimitive;
 use std::fmt;

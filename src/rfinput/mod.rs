@@ -6,13 +6,13 @@
 
 pub mod error;
 mod height;
+use crate::fitsio::FitsFile;
 use crate::misc::{has_whitening_filter, vec_compare_f32, vec_compare_f64};
 use crate::signal_chain_correction::SignalChainCorrection;
 use crate::types::{HeightCode, Pol, ReceiverType};
 use crate::{fits_open_hdu_by_name, fits_read::*};
 
 use error::RfinputError;
-use fitsio::FitsFile;
 use std::fmt;
 
 pub mod ffi;
@@ -352,9 +352,9 @@ impl Rfinput {
     ///
     /// * true if the column exists, otherwise false.
     ///
-    fn has_height_code_column(metafits_tile_table_hdu: &fitsio::hdu::FitsHdu) -> bool {
+    fn has_height_code_column(metafits_tile_table_hdu: &crate::fitsio::hdu::FitsHdu) -> bool {
         match &metafits_tile_table_hdu.info {
-            fitsio::hdu::HduInfo::TableInfo {
+            crate::fitsio::hdu::HduInfo::TableInfo {
                 column_descriptions,
                 ..
             } => column_descriptions
@@ -383,7 +383,7 @@ impl Rfinput {
     ///
     fn read_metafits_tiledata_values(
         metafits_fptr: &mut FitsFile,
-        metafits_tile_table_hdu: &fitsio::hdu::FitsHdu,
+        metafits_tile_table_hdu: &crate::fitsio::hdu::FitsHdu,
         row: usize,
         num_coarse_chans: usize,
     ) -> Result<RfInputMetafitsTableRow, RfinputError> {
@@ -534,7 +534,7 @@ impl Rfinput {
     ///
     fn read_metafits_calibdata_values(
         metafits_fptr: &mut FitsFile,
-        metafits_calibdata_table_hdu: &Option<fitsio::hdu::FitsHdu>,
+        metafits_calibdata_table_hdu: &Option<crate::fitsio::hdu::FitsHdu>,
         row: usize,
         num_coarse_chans: usize,
     ) -> Result<Option<RfInputMetafitsCalibDataTableRow>, RfinputError> {
@@ -605,7 +605,7 @@ impl Rfinput {
     pub(crate) fn populate_rf_inputs(
         num_inputs: usize,
         metafits_fptr: &mut FitsFile,
-        metafits_tile_table_hdu: &fitsio::hdu::FitsHdu,
+        metafits_tile_table_hdu: &crate::fitsio::hdu::FitsHdu,
         coax_v_factor: f64,
         num_coarse_chans: usize,
         signal_chain_corrections: &Option<Vec<SignalChainCorrection>>,

@@ -3,13 +3,13 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 use std::fmt;
 
+use crate::fitsio::hdu::{FitsHdu, HduInfo};
+use crate::fitsio::FitsFile;
 use crate::{
     get_optional_fits_key, read_cell_array_u32, read_cell_value, read_optional_cell_value,
     types::DataFileType, Antenna, MAX_ANTENNAS,
 };
 use crate::{read_optional_cell_string_value, CoarseChannel};
-use fitsio::hdu::{FitsHdu, HduInfo};
-use fitsio::FitsFile;
 use jiff::Timestamp;
 use num_traits::FromPrimitive;
 #[cfg(any(feature = "python", feature = "python-stubgen"))]

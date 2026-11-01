@@ -8,6 +8,12 @@ Notes:
 * Changes tagged with "FFI/C" are only relevant if you are using mwalib's C library (you are developing in C/C++).
 * Changes tagged with "Python" are only relevant if you are using mwalib via Python.
 
+## Unreleased
+
+### Added
+
+* A `fitsio-pure` feature (off by default) that reads FITS files with the pure-Rust [fitsio-pure](https://crates.io/crates/fitsio-pure) crate instead of cfitsio. With it, `mwalib::fitsio` is fitsio-pure's fitsio-compatible API (`fitsio_pure::compat`), `mwalib::fitsio_pure` is exported, and `mwalib::fitsio_sys` is not. Without it nothing changes. The legacy uncompressed-copy group of `correlator_context_benches` is written with cfitsio, so it is left out with the feature.
+
 ## 4.0.0 17-Nov-2026
 
 This release has breaking changes (below), so it is 4.0.0.

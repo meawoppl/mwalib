@@ -40,7 +40,7 @@ use tempfile::Builder;
 #[cfg(test)]
 pub fn with_new_temp_fits_file<F>(filename: &str, callback: F)
 where
-    F: for<'a> Fn(&'a mut fitsio::FitsFile),
+    F: for<'a> Fn(&'a mut crate::fitsio::FitsFile),
 {
     let tdir = Builder::new()
         .prefix("fitsio-")
@@ -51,7 +51,7 @@ where
 
     let filename_str = filename.to_str().expect("cannot create string filename");
 
-    let mut fptr = fitsio::FitsFile::create(filename_str)
+    let mut fptr = crate::fitsio::FitsFile::create(filename_str)
         .open()
         .expect("Couldn't open tempfile");
 

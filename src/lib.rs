@@ -90,8 +90,19 @@ pub use voltage_context::VoltageContext;
 pub use voltage_files::error::VoltageFileError;
 
 // So that callers don't use a different version of fitsio, export them here.
+// mwalib's own FITS code goes through `crate::fitsio`, so this is also what
+// selects the FITS backend.
+#[cfg(not(feature = "fitsio-pure"))]
 pub use fitsio;
+#[cfg(not(feature = "fitsio-pure"))]
 pub use fitsio_sys;
+// With the "fitsio-pure" feature, `fitsio` is fitsio-pure's fitsio-compatible
+// API, so callers' `mwalib::fitsio::...` paths keep working. There is no
+// cfitsio to export as `fitsio_sys`.
+#[cfg(feature = "fitsio-pure")]
+pub use fitsio_pure;
+#[cfg(feature = "fitsio-pure")]
+pub use fitsio_pure::compat as fitsio;
 // jiff::Timestamp appears directly in MetafitsContext/VoltageBeam's public fields, so
 // export it too, for the same reason.
 pub use jiff;

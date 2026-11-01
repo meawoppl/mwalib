@@ -4,12 +4,39 @@
 
 //! Unit tests for fits reading functions
 use super::*;
+use crate::fitsio::images::{ImageDescription, ImageType};
+use crate::fitsio::tables::{ColumnDataType, ColumnDescription};
 use crate::misc::test::*;
 use crate::*;
-use fitsio::images::{ImageDescription, ImageType};
-use fitsio::tables::{ColumnDataType, ColumnDescription};
-use fitsio_sys::ffpkls;
 use float_cmp::*;
+
+/// Write a long string with CONTINUE cards. Sadly, rust's `fitsio` library
+/// doesn't support writing long strings with CONTINUE statements, so the
+/// cfitsio build has to do it for itself.
+fn write_long_string(fptr: &mut FitsFile, keyword: &str, value: &str) {
+    #[cfg(not(feature = "fitsio-pure"))]
+    unsafe {
+        let keyword_ffi =
+            CString::new(keyword).expect("write_long_string: CString::new() failed for keyword");
+        let value_ffi =
+            CString::new(value).expect("write_long_string: CString::new() failed for value");
+        let mut status = 0;
+
+        fitsio_sys::ffpkls(
+            fptr.as_raw(),
+            keyword_ffi.as_ptr(),
+            value_ffi.as_ptr(),
+            ptr::null_mut(),
+            &mut status,
+        );
+    }
+    #[cfg(feature = "fitsio-pure")]
+    {
+        let hdu = fptr.hdu(0).expect("Couldn't open HDU 0");
+        hdu.write_key(fptr, keyword, value)
+            .expect("write_long_string: write_key failed");
+    }
+}
 
 #[test]
 fn test_get_hdu_image_size_image() {
@@ -362,24 +389,7 @@ fn test_get_fits_long_string() {
         let complete_string = "131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154";
         let first_string = "131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147&";
 
-        // Sadly, rust's `fitsio` library doesn't support writing long strings
-        // with CONTINUE statements. We have to do it for ourselves.
-        unsafe {
-            let fptr_ffi = fptr.as_raw();
-            let keyword_ffi =
-                CString::new("foo").expect("get_fits_long_string: CString::new() failed for 'foo'");
-            let value_ffi = CString::new(complete_string)
-                .expect("get_fits_long_string: CString::new() failed for 'complete_string'");
-            let mut status = 0;
-
-            ffpkls(
-                fptr_ffi,
-                keyword_ffi.as_ptr(),
-                value_ffi.as_ptr(),
-                ptr::null_mut(),
-                &mut status,
-            );
-        }
+        write_long_string(fptr, "foo", complete_string);
 
         let hdu = fptr.hdu(0).unwrap();
         let fits_value_str = get_required_fits_key_long_string!(fptr, &hdu, "FOO");
@@ -406,24 +416,7 @@ fn test_get_required_fits_long_string() {
         let complete_string = "131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154";
         let first_string = "131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147&";
 
-        // Sadly, rust's `fitsio` library doesn't support writing long strings
-        // with CONTINUE statements. We have to do it for ourselves.
-        unsafe {
-            let fptr_ffi = fptr.as_raw();
-            let keyword_ffi =
-                CString::new("foo").expect("get_fits_long_string: CString::new() failed for 'foo'");
-            let value_ffi = CString::new(complete_string)
-                .expect("get_fits_long_string: CString::new() failed for 'complete_string'");
-            let mut status = 0;
-
-            ffpkls(
-                fptr_ffi,
-                keyword_ffi.as_ptr(),
-                value_ffi.as_ptr(),
-                ptr::null_mut(),
-                &mut status,
-            );
-        }
+        write_long_string(fptr, "foo", complete_string);
 
         let hdu = fptr.hdu(0).expect("Couldn't open HDU 0");
 
@@ -465,24 +458,7 @@ fn test_get_optional_fits_long_string() {
         let complete_string = "131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154";
         let first_string = "131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147&";
 
-        // Sadly, rust's `fitsio` library doesn't support writing long strings
-        // with CONTINUE statements. We have to do it for ourselves.
-        unsafe {
-            let fptr_ffi = fptr.as_raw();
-            let keyword_ffi =
-                CString::new("foo").expect("get_fits_long_string: CString::new() failed for 'foo'");
-            let value_ffi = CString::new(complete_string)
-                .expect("get_fits_long_string: CString::new() failed for 'complete_string'");
-            let mut status = 0;
-
-            ffpkls(
-                fptr_ffi,
-                keyword_ffi.as_ptr(),
-                value_ffi.as_ptr(),
-                ptr::null_mut(),
-                &mut status,
-            );
-        }
+        write_long_string(fptr, "foo", complete_string);
 
         let hdu = fptr.hdu(0).expect("Couldn't open HDU 0");
 
@@ -520,24 +496,7 @@ fn test_get_fits_long_string_failure() {
     with_new_temp_fits_file("test_get_fits_long_string_failure.fits", |fptr| {
         let complete_string = "131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154";
 
-        // Sadly, rust's `fitsio` library doesn't support writing long strings
-        // with CONTINUE statements. We have to do it for ourselves.
-        unsafe {
-            let fptr_ffi = fptr.as_raw();
-            let keyword_ffi = CString::new("fits_value")
-                .expect("get_fits_long_string: CString::new() failed for 'fits_value'");
-            let value_ffi = CString::new(complete_string)
-                .expect("get_fits_long_string: CString::new() failed for 'complete_string'");
-            let mut status = 0;
-
-            ffpkls(
-                fptr_ffi,
-                keyword_ffi.as_ptr(),
-                value_ffi.as_ptr(),
-                ptr::null_mut(),
-                &mut status,
-            );
-        }
+        write_long_string(fptr, "fits_value", complete_string);
 
         let hdu = fptr.hdu(0).unwrap();
         let fits_value_str = get_required_fits_key_long_string!(fptr, &hdu, "NOTfits_value");
